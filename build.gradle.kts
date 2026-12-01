@@ -34,7 +34,7 @@ repositories {
     }
 
     maven {
-        url = uri("https://repo.codemc.org/repository/maven-public/")
+        url = uri("https://repo.codemc.io/repository/maven-public/")
     }
 
     maven {
