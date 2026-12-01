@@ -153,7 +153,7 @@ public class ShopUpdateListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerMove(PlayerMoveEvent e) {
-        // TextDisplay/Item visibility uses Bukkit entities. Updating on
+        // Holograms and items are spawned per player by packets. Updating on
         // the move event avoids delay when walking across shops.
         plugin.getUpdater().updateShops(e.getPlayer());
     }
@@ -176,27 +176,16 @@ public class ShopUpdateListener implements Listener {
     }
 
     /**
-     * Removes shop entities that no loaded shop owns any more, e.g. entities that
-     * were in an unloading chunk and came back with it, or leftovers of a crash.
+     * Removes shop entities left in the world by older versions, which spawned
+     * real entities. Holograms and items are now packet-only and never saved.
      */
     @EventHandler
     public void onEntitiesLoad(org.bukkit.event.world.EntitiesLoadEvent e) {
         org.bukkit.NamespacedKey key = plugin.getShopEntityKey();
-        java.util.Set<java.util.UUID> owned = null;
         for (org.bukkit.entity.Entity entity : e.getEntities()) {
-            if (!entity.getPersistentDataContainer().has(key, org.bukkit.persistence.PersistentDataType.BYTE)) continue;
-            if (owned == null) {
-                owned = new java.util.HashSet<>();
-                for (Shop shop : getShopsInChunk(e.getChunk())) {
-                    if (shop.hasHologram()) {
-                        for (de.epiceric.shopchest.nms.ArmorStandWrapper w : shop.getHologram().getArmorStandWrappers()) {
-                            owned.add(w.getUuid());
-                        }
-                    }
-                    if (shop.hasItem() && shop.getItem().getEntityUuid() != null) owned.add(shop.getItem().getEntityUuid());
-                }
+            if (entity.getPersistentDataContainer().has(key, org.bukkit.persistence.PersistentDataType.BYTE)) {
+                entity.remove();
             }
-            if (!owned.contains(entity.getUniqueId())) entity.remove();
         }
     }
 

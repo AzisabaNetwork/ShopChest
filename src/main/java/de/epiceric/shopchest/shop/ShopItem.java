@@ -1,55 +1,46 @@
 package de.epiceric.shopchest.shop;
 
-import java.util.ArrayList;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Vector;
 
 import de.epiceric.shopchest.ShopChest;
+import de.epiceric.shopchest.nms.PacketEntity;
 
-/** A native Bukkit item display for a shop. */
+/**
+ * The floating item of a shop: a dropped-item entity that only exists on the
+ * clients it is shown to (see {@link PacketEntity}), so it is never ticked,
+ * picked up or saved by the server.
+ */
 public class ShopItem {
-    private final ShopChest plugin;
     private final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
     private final ItemStack itemStack;
     private final Location location;
-    private final Item item;
+    private final PacketEntity<Item> item;
 
     public ShopItem(ShopChest plugin, ItemStack itemStack, Location location) {
-        this.plugin = plugin;
         this.itemStack = itemStack.clone();
         this.location = location.clone();
-        this.item = location.getWorld().spawn(location, Item.class, entity -> {
+        this.item = new PacketEntity<>(location, Item.class, entity -> {
             entity.setItemStack(this.itemStack);
+            // The client simulates dropped items itself; without this it would let them fall
             entity.setGravity(false);
-            entity.setVelocity(entity.getVelocity().zero());
-            entity.setPickupDelay(Integer.MAX_VALUE);
-            entity.setCanMobPickup(false);
-            entity.setInvulnerable(true);
-            // Shop items do not despawn while loaded, but must not be saved into chunk
-            // save files so chunk unloads and restarts do not leave orphan item entities.
-            entity.setUnlimitedLifetime(true);
-            entity.setPersistent(false);
-            // Hidden by default; visibility is managed per player (see Hologram)
-            entity.setVisibleByDefault(false);
-            // Marker used to remove orphaned items (see ShopUpdateListener#onEntitiesLoad)
-            entity.getPersistentDataContainer().set(plugin.getShopEntityKey(),
-                    org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+            entity.setVelocity(new Vector());
         });
     }
 
     public UUID getEntityUuid() {
-        return item == null ? null : item.getUniqueId();
+        return item.getUniqueId();
     }
 
     public boolean isValid() {
-        return item != null && item.isValid();
+        return !item.isRemoved();
     }
 
     public Location getLocation() {
@@ -65,17 +56,10 @@ public class ShopItem {
     }
 
     public void setVisible(Player player, boolean visible) {
-        if (item == null || !item.isValid()) return;
-
         if (visible) {
-            if (!item.getWorld().equals(player.getWorld())) return;
-            if (!player.canSee(item)) {
-                player.showEntity(plugin, item);
-            }
+            if (!item.isShownTo(player)) item.show(player);
         } else {
-            if (player.canSee(item)) {
-                player.hideEntity(plugin, item);
-            }
+            item.hide(player);
         }
     }
 
@@ -101,17 +85,15 @@ public class ShopItem {
     }
 
     public void resetVisible(Player player) {
-        if (viewers.remove(player.getUniqueId()) && player.isOnline()) {
+        // Also for players who left, so the item is spawned again when they rejoin
+        if (viewers.remove(player.getUniqueId())) {
             setVisible(player, false);
         }
     }
 
     public void remove() {
         viewers.clear();
-        // Also remove invalid (e.g. chunk being unloaded) items; otherwise they come back on reload
-        if (item != null && !item.isDead()) {
-            item.remove();
-        }
+        item.remove();
     }
 
     public void resetForPlayer(Player player) {

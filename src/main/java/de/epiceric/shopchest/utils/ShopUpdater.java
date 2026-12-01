@@ -16,7 +16,8 @@ import de.epiceric.shopchest.shop.Shop;
 public class ShopUpdater {
 
     private final Set<Shop> pendingHologramUpdates = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-    private static final int SHOPS_CREATED_PER_TICK = 2;
+    // Shop entities are packet-only, so creating them costs no world entities
+    private static final int SHOPS_CREATED_PER_TICK = 16;
     // While many shops are still queued, refresh the players of their worlds
     // only every few ticks instead of after each batch.
     private static final int WORLD_UPDATE_INTERVAL_TICKS = 5;

@@ -8,35 +8,33 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 
 import de.epiceric.shopchest.ShopChest;
-import de.epiceric.shopchest.config.Config;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 /**
- * A native 1.21 TextDisplay-backed hologram line.
+ * One hologram line: a TextDisplay that only exists on the clients it is shown to
+ * (see {@link PacketEntity}).
  *
  * The class name is retained to avoid a broad API-breaking rename inside this
- * legacy plugin; it no longer creates or sends ArmorStand/NMS packets.
+ * legacy plugin; it no longer creates ArmorStands.
  */
 public class ArmorStandWrapper {
     private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.legacySection();
     // Legacy hologram locations were the feet of a marker ArmorStand. Its
     // displayed name was about 1.975 blocks above that point; TextDisplay's
     // origin is the text itself. Keeping the lowest hologram line comfortably
-    // above the native floating item (at Y+0.9) while keeping 3-4 lines under
+    // above the floating item (at Y+0.9) while keeping 3-4 lines under
     // ceiling blocks (at Y+2.0).
     private static final double TEXT_DISPLAY_Y_OFFSET = 2.05;
 
-    private final ShopChest plugin;
-    private final TextDisplay display;
+    private final PacketEntity<TextDisplay> display;
     private Location location;
     private String customName;
 
     public ArmorStandWrapper(ShopChest plugin, Location location, String customName) {
-        this.plugin = plugin;
         this.location = location.clone();
         this.customName = customName;
         Location displayLocation = location.clone().add(0, TEXT_DISPLAY_Y_OFFSET, 0);
-        this.display = location.getWorld().spawn(displayLocation, TextDisplay.class, textDisplay -> {
+        this.display = new PacketEntity<>(displayLocation, TextDisplay.class, textDisplay -> {
             textDisplay.text(LEGACY_SERIALIZER.deserialize(customName));
             textDisplay.setBillboard(Billboard.CENTER);
             // Let normal world geometry occlude shop text. Otherwise a large
@@ -45,44 +43,24 @@ public class ArmorStandWrapper {
             textDisplay.setViewRange(1.0F);
             textDisplay.setShadowed(false);
             textDisplay.setDefaultBackground(false);
-            textDisplay.setPersistent(false);
-            textDisplay.setInvulnerable(true);
-            // Hologram visibility is managed per player by Hologram. Hidden by
-            // default, so nobody (incl. players joining later) sees it until shown,
-            // and hiding from a player it was never shown to is a no-op.
-            textDisplay.setVisibleByDefault(false);
-            // Marker used to remove orphaned displays (see ShopUpdateListener#onEntitiesLoad)
-            textDisplay.getPersistentDataContainer().set(plugin.getShopEntityKey(),
-                    org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
         });
     }
 
     public boolean isValid() {
-        return display != null && display.isValid();
+        return !display.isRemoved();
     }
 
     public void setVisible(Player player, boolean visible) {
-        if (display == null || !display.isValid()) return;
-
         if (visible) {
-            if (!display.getWorld().equals(player.getWorld())) return;
-            if (!player.canSee(display)) {
-                player.showEntity(plugin, display);
-            }
+            if (!display.isShownTo(player)) display.show(player);
         } else {
-            // Also hide across worlds: otherwise the per-player "shown" state
-            // would survive a world change and the display would reappear on return.
-            if (player.canSee(display)) {
-                player.hideEntity(plugin, display);
-            }
+            display.hide(player);
         }
     }
 
     public void setLocation(Location location) {
         this.location = location.clone();
-        if (display != null && display.isValid()) {
-            display.teleport(location.clone().add(0, TEXT_DISPLAY_Y_OFFSET, 0));
-        }
+        display.teleport(location.clone().add(0, TEXT_DISPLAY_Y_OFFSET, 0));
     }
 
     public void setCustomName(String customName) {
@@ -90,16 +68,12 @@ public class ArmorStandWrapper {
         // re-sending entity metadata when the text did not change.
         if (customName.equals(this.customName)) return;
         this.customName = customName;
-        if (display != null && display.isValid()) {
-            display.text(LEGACY_SERIALIZER.deserialize(customName));
-        }
+        display.getEntity().text(LEGACY_SERIALIZER.deserialize(customName));
+        display.sendDataChanges();
     }
 
     public void remove() {
-        // Also remove invalid (e.g. chunk being unloaded) displays; otherwise they come back on reload
-        if (display != null && !display.isDead()) {
-            display.remove();
-        }
+        display.remove();
     }
 
     public UUID getUuid() {

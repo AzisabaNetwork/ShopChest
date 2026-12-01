@@ -137,12 +137,14 @@ public class Hologram {
     }
 
     /**
-     * Remove the player from the list of viewers. The hologram is
-     * then counted as hidden, but no packets are sent to the player.
+     * Remove the player from the list of viewers. The hologram is then counted
+     * as hidden; packets are only sent if the player is still online.
      * @param p Player whose visibility status will be reset
      */
     public void resetVisible(Player p) {
-        if (viewers.remove(p.getUniqueId()) && p.isOnline()) {
+        // Also for players who left: the lines must forget them, or they are
+        // not spawned again when the player rejoins.
+        if (viewers.remove(p.getUniqueId())) {
             togglePlayer(p, false);
         }
     }

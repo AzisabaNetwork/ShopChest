@@ -1,7 +1,7 @@
 plugins {
     `java-library`
     `maven-publish`
-//    id("io.papermc.paperweight.userdev") version "2.0.0-beta.21"
+    id("io.papermc.paperweight.userdev") version "2.0.0-beta.22"
     id("com.gradleup.shadow") version "9.4.1"
 }
 
@@ -18,7 +18,9 @@ java {
 //    withJavadocJar()
 }
 
-// paperweight.reobfArtifactConfiguration.set(io.papermc.paperweight.userdev.ReobfArtifactConfiguration.REOBF_PRODUCTION)
+// Shop holograms and items are sent as packets only (no server-side entities), which needs the server internals.
+// Paper 1.21.11 runs Mojang mappings, so the jar is used as built.
+paperweight.reobfArtifactConfiguration.set(io.papermc.paperweight.userdev.ReobfArtifactConfiguration.MOJANG_PRODUCTION)
 
 repositories {
     mavenLocal()
@@ -75,7 +77,7 @@ dependencies {
     compileOnly(libs.com.github.milkbowl.vaultapi) {
         exclude("org.bukkit", "bukkit")
     }
-    compileOnly(libs.io.papermc.paper.api)
+    paperweight.paperDevBundle("1.21.11-R0.1-SNAPSHOT")
     compileOnly("net.azisaba:Townia:1.0-SNAPSHOT")
     compileOnly(libs.com.github.techfortress.griefprevention)
     compileOnly(libs.org.projectlombok.lombok)
