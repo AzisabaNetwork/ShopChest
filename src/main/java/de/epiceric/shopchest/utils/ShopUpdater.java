@@ -17,6 +17,11 @@ public class ShopUpdater {
 
     private final Set<Shop> pendingHologramUpdates = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static final int SHOPS_CREATED_PER_TICK = 2;
+    // While many shops are still queued, refresh the players of their worlds
+    // only every few ticks instead of after each batch.
+    private static final int WORLD_UPDATE_INTERVAL_TICKS = 5;
+    private final Set<World> worldsToUpdate = new HashSet<>();
+    private int ticksSinceWorldUpdate;
 
     private static class EntityCreation {
         private final World world;
@@ -152,8 +157,6 @@ public class ShopUpdater {
     private void processEntityCreations() {
         plugin.getShopUtils().flushThrottledUpdates();
 
-        Set<World> updatedWorlds = new HashSet<>();
-
         for (int i = 0; i < SHOPS_CREATED_PER_TICK; i++) {
             EntityCreation creation = entityCreations.poll();
             if (creation == null) {
@@ -167,14 +170,24 @@ public class ShopUpdater {
                 plugin.getLogger().warning("Failed to create shop entities: " + e);
                 plugin.debug(e);
             }
-            updatedWorlds.add(creation.world);
+            worldsToUpdate.add(creation.world);
         }
 
-        for (World world : updatedWorlds) {
+        if (worldsToUpdate.isEmpty()) {
+            ticksSinceWorldUpdate = 0;
+            return;
+        }
+        if (!entityCreations.isEmpty() && ++ticksSinceWorldUpdate < WORLD_UPDATE_INTERVAL_TICKS) {
+            return;
+        }
+        ticksSinceWorldUpdate = 0;
+
+        for (World world : worldsToUpdate) {
             for (Player player : world.getPlayers()) {
                 plugin.getShopUtils().resetPlayerLocation(player);
                 plugin.getShopUtils().updateShops(player);
             }
         }
+        worldsToUpdate.clear();
     }
 }

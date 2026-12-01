@@ -59,6 +59,7 @@ import de.epiceric.shopchest.shop.Shop;
 import de.epiceric.shopchest.shop.Shop.ShopType;
 import de.epiceric.shopchest.shop.ShopProduct;
 import de.epiceric.shopchest.sql.Database;
+import de.epiceric.shopchest.utils.Callback;
 import de.epiceric.shopchest.utils.ClickType;
 import de.epiceric.shopchest.utils.ClickType.CreateClickType;
 import de.epiceric.shopchest.utils.ItemUtils;
@@ -491,9 +492,20 @@ public class ShopInteractListener implements Listener {
         }
 
         plugin.debug("Shop created");
-        shopUtils.addShop(shop, true);
-        plugin.audit("CREATE", executor, shop, product, creationPrice,
-                "buy_price=" + buyPrice + " sell_price=" + sellPrice);
+        final String auditDetail = "buy_price=" + buyPrice + " sell_price=" + sellPrice;
+        final double auditPrice = creationPrice;
+        // Audit only after the database knows whether the shop was saved
+        shopUtils.addShop(shop, true, new Callback<Integer>(plugin) {
+            @Override
+            public void onResult(Integer result) {
+                plugin.audit("CREATE", executor, shop, product, auditPrice, auditDetail);
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                plugin.audit("CREATE", executor, shop, product, auditPrice, auditDetail + " db_save=failed");
+            }
+        });
 
         Message message = shopType == ShopType.ADMIN ? Message.ADMIN_SHOP_CREATED : Message.SHOP_CREATED;
         executor.sendMessage(LanguageUtils.getMessage(message, new Replacement(Placeholder.CREATION_PRICE, creationPrice)));

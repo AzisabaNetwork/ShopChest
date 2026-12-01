@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -49,6 +51,10 @@ public class Shop {
         }
     }
 
+    // OfflinePlayer#getName() of an offline vendor reads the user cache; holograms of
+    // thousands of shops asked for it on every refresh.
+    private static final Map<UUID, String> VENDOR_NAME_CACHE = new ConcurrentHashMap<>();
+
     private final ShopChest plugin;
     private final OfflinePlayer vendor;
     private final ShopProduct product;
@@ -66,6 +72,12 @@ public class Shop {
     private Hologram hologram;
     private Location holoLocation;
     private ShopItem item;
+    // Hologram parts that only depend on the product and prices
+    private volatile StaticText staticText;
+    // Last hologram text and the chest counts it was made from
+    private String[] cachedHologramLines;
+    private int cachedStock = Integer.MIN_VALUE;
+    private int cachedChestSpace = Integer.MIN_VALUE;
 
     public Shop(int id, ShopChest plugin, OfflinePlayer vendor, ShopProduct product, Location location, double buyPrice, double sellPrice, ShopType shopType) {
         this.id = id;
@@ -284,7 +296,13 @@ public class Shop {
      * Actually creates the hologram on the server thread.
      */
     private void createHologram(PreCreateResult preResult) {
-        String[] holoText = getHologramText(preResult.inventory);
+        ItemStack itemStack = product.getItemStack();
+        int stock = Utils.getAmount(preResult.inventory, itemStack);
+        int chestSpace = Utils.getFreeSpaceForItem(preResult.inventory, itemStack);
+        String[] holoText = getHologramText(stock, chestSpace);
+        cachedStock = stock;
+        cachedChestSpace = chestSpace;
+        cachedHologramLines = holoText;
         holoLocation = getHologramLocation(preResult.chests, preResult.face);
         hologram = new Hologram(plugin, holoText, holoLocation);
     }
@@ -298,7 +316,17 @@ public class Shop {
         InventoryHolder holder = getInventoryHolder();
         if (hologram == null || holder == null) return;
 
-        String[] lines = getHologramText(holder.getInventory());
+        ItemStack itemStack = product.getItemStack();
+        Inventory inventory = holder.getInventory();
+        int stock = Utils.getAmount(inventory, itemStack);
+        int chestSpace = Utils.getFreeSpaceForItem(inventory, itemStack);
+        // Nothing the hologram shows has changed
+        if (cachedHologramLines != null && stock == cachedStock && chestSpace == cachedChestSpace) return;
+
+        String[] lines = getHologramText(stock, chestSpace);
+        cachedStock = stock;
+        cachedChestSpace = chestSpace;
+        cachedHologramLines = lines;
         String[] currentLines = hologram.getLines();
 
         for (int i = 0; i < lines.length; i++) {
@@ -312,70 +340,67 @@ public class Shop {
         }
     }
 
-    private String[] getHologramText(Inventory inventory) {
+    private String[] getHologramText(int stock, int chestSpace) {
         List<String> lines = new ArrayList<>();
 
-        ItemStack itemStack = getProduct().getItemStack();
-
-        // Counting scans the whole chest inventory; do it once instead of twice each
-        int stock = Utils.getAmount(inventory, itemStack);
-        int chestSpace = Utils.getFreeSpaceForItem(inventory, itemStack);
+        StaticText text = getStaticText();
+        String vendorName = getVendorName();
 
         Map<HologramFormat.Requirement, Object> requirements = new EnumMap<>(HologramFormat.Requirement.class);
-        requirements.put(HologramFormat.Requirement.VENDOR, getVendor().getName());
+        requirements.put(HologramFormat.Requirement.VENDOR, vendorName);
         requirements.put(HologramFormat.Requirement.AMOUNT, getProduct().getAmount());
-        requirements.put(HologramFormat.Requirement.ITEM_TYPE, itemStack.getType() + (itemStack.getDurability() > 0 ? ":" + itemStack.getDurability() : ""));
-        requirements.put(HologramFormat.Requirement.ITEM_NAME, itemStack.hasItemMeta() ? itemStack.getItemMeta().getDisplayName() : null);
-        requirements.put(HologramFormat.Requirement.HAS_ENCHANTMENT, !LanguageUtils.getEnchantmentString(ItemUtils.getEnchantments(itemStack)).isEmpty());
+        requirements.put(HologramFormat.Requirement.ITEM_TYPE, text.itemType);
+        requirements.put(HologramFormat.Requirement.ITEM_NAME, text.itemDisplayName);
+        requirements.put(HologramFormat.Requirement.HAS_ENCHANTMENT, text.hasEnchantment);
         requirements.put(HologramFormat.Requirement.BUY_PRICE, getBuyPrice());
         requirements.put(HologramFormat.Requirement.SELL_PRICE, getSellPrice());
-        requirements.put(HologramFormat.Requirement.HAS_POTION_EFFECT, ItemUtils.getPotionEffect(itemStack) != null);
-        requirements.put(HologramFormat.Requirement.IS_MUSIC_DISC, itemStack.getType().isRecord());
-        requirements.put(HologramFormat.Requirement.IS_POTION_EXTENDED, ItemUtils.isExtendedPotion(itemStack));
-        requirements.put(HologramFormat.Requirement.IS_WRITTEN_BOOK, itemStack.getType() == Material.WRITTEN_BOOK);
-        requirements.put(HologramFormat.Requirement.IS_BANNER_PATTERN, ItemUtils.isBannerPattern(itemStack));
+        requirements.put(HologramFormat.Requirement.HAS_POTION_EFFECT, text.hasPotionEffect);
+        requirements.put(HologramFormat.Requirement.IS_MUSIC_DISC, text.isMusicDisc);
+        requirements.put(HologramFormat.Requirement.IS_POTION_EXTENDED, text.isExtendedPotion);
+        requirements.put(HologramFormat.Requirement.IS_WRITTEN_BOOK, text.isWrittenBook);
+        requirements.put(HologramFormat.Requirement.IS_BANNER_PATTERN, text.isBannerPattern);
         requirements.put(HologramFormat.Requirement.ADMIN_SHOP, getShopType() == ShopType.ADMIN);
         requirements.put(HologramFormat.Requirement.NORMAL_SHOP, getShopType() == ShopType.NORMAL);
         requirements.put(HologramFormat.Requirement.IN_STOCK, stock);
-        requirements.put(HologramFormat.Requirement.MAX_STACK, itemStack.getMaxStackSize());
+        requirements.put(HologramFormat.Requirement.MAX_STACK, text.maxStack);
         requirements.put(HologramFormat.Requirement.CHEST_SPACE, chestSpace);
-        requirements.put(HologramFormat.Requirement.DURABILITY, itemStack.getDurability());
+        requirements.put(HologramFormat.Requirement.DURABILITY, text.durability);
 
         Map<Placeholder, Object> placeholders = new EnumMap<>(Placeholder.class);
-        placeholders.put(Placeholder.VENDOR, getVendor().getName());
+        placeholders.put(Placeholder.VENDOR, vendorName);
         placeholders.put(Placeholder.AMOUNT, getProduct().getAmount());
-        placeholders.put(Placeholder.ITEM_NAME, getProduct().getLocalizedName());
-        placeholders.put(Placeholder.ENCHANTMENT, LanguageUtils.getEnchantmentString(ItemUtils.getEnchantments(itemStack)));
+        placeholders.put(Placeholder.ITEM_NAME, text.localizedItemName);
+        placeholders.put(Placeholder.ENCHANTMENT, text.enchantmentString);
         placeholders.put(Placeholder.BUY_PRICE, getBuyPrice());
         placeholders.put(Placeholder.SELL_PRICE, getSellPrice());
-        placeholders.put(Placeholder.POTION_EFFECT, LanguageUtils.getPotionEffectName(itemStack));
-        placeholders.put(Placeholder.MUSIC_TITLE, LanguageUtils.getMusicDiscName(itemStack.getType()));
-        placeholders.put(Placeholder.BANNER_PATTERN_NAME, LanguageUtils.getBannerPatternName(itemStack.getType()));
-        placeholders.put(Placeholder.GENERATION, LanguageUtils.getBookGenerationName(itemStack));
+        placeholders.put(Placeholder.POTION_EFFECT, text.potionEffectName);
+        placeholders.put(Placeholder.MUSIC_TITLE, text.musicTitle);
+        placeholders.put(Placeholder.BANNER_PATTERN_NAME, text.bannerPatternName);
+        placeholders.put(Placeholder.GENERATION, text.generation);
         placeholders.put(Placeholder.STOCK, stock);
-        placeholders.put(Placeholder.MAX_STACK, itemStack.getMaxStackSize());
+        placeholders.put(Placeholder.MAX_STACK, text.maxStack);
         placeholders.put(Placeholder.CHEST_SPACE, chestSpace);
-        placeholders.put(Placeholder.DURABILITY, itemStack.getDurability());
+        placeholders.put(Placeholder.DURABILITY, text.durability);
 
         int lineCount = plugin.getHologramFormat().getLineCount();
 
         for (int i = 0; i < lineCount; i++) {
             String format = plugin.getHologramFormat().getFormat(i, requirements, placeholders);
-            for (Placeholder placeholder : placeholders.keySet()) {
+            for (Map.Entry<Placeholder, Object> entry : placeholders.entrySet()) {
                 String replace;
 
-                switch (placeholder) {
+                switch (entry.getKey()) {
                     case BUY_PRICE:
-                        replace = plugin.getEconomy().format(getBuyPrice());
+                        replace = text.formattedBuyPrice;
                         break;
                     case SELL_PRICE:
-                        replace = plugin.getEconomy().format(getSellPrice());
+                        replace = text.formattedSellPrice;
                         break;
                     default:
-                        replace = String.valueOf(placeholders.get(placeholder));
+                        replace = String.valueOf(entry.getValue());
                 }
 
-                format = format.replace(placeholder.toString(), replace);
+                format = format.replace(entry.getKey().toString(), replace);
             }
 
             if (!format.isEmpty()) {
@@ -550,4 +575,70 @@ public class Shop {
         return null;
     }
 
+    private StaticText getStaticText() {
+        StaticText text = staticText;
+        if (text == null) {
+            staticText = text = new StaticText(this, product.getItemStack());
+        }
+        return text;
+    }
+
+    private String getVendorName() {
+        UUID uuid = vendor.getUniqueId();
+        String name = VENDOR_NAME_CACHE.get(uuid);
+        if (name == null) {
+            name = vendor.getName();
+            if (name == null) name = uuid.toString();
+            VENDOR_NAME_CACHE.put(uuid, name);
+        }
+        return name;
+    }
+
+    /** Keep the cached vendor name current when a player joins (names can change). */
+    public static void updateCachedVendorName(Player player) {
+        VENDOR_NAME_CACHE.put(player.getUniqueId(), player.getName());
+    }
+
+    /** Hologram values that never change for a shop (product and prices are final). */
+    private static final class StaticText {
+        private final String itemType;
+        private final String itemDisplayName;
+        private final boolean hasEnchantment;
+        private final String enchantmentString;
+        private final String localizedItemName;
+        private final boolean hasPotionEffect;
+        private final String potionEffectName;
+        private final boolean isMusicDisc;
+        private final String musicTitle;
+        private final boolean isBannerPattern;
+        private final String bannerPatternName;
+        private final String generation;
+        private final boolean isExtendedPotion;
+        private final boolean isWrittenBook;
+        private final int maxStack;
+        private final int durability;
+        private final String formattedBuyPrice;
+        private final String formattedSellPrice;
+
+        private StaticText(Shop shop, ItemStack itemStack) {
+            itemType = itemStack.getType() + (itemStack.getDurability() > 0 ? ":" + itemStack.getDurability() : "");
+            itemDisplayName = itemStack.hasItemMeta() ? itemStack.getItemMeta().getDisplayName() : null;
+            enchantmentString = LanguageUtils.getEnchantmentString(ItemUtils.getEnchantments(itemStack));
+            hasEnchantment = !enchantmentString.isEmpty();
+            localizedItemName = shop.getProduct().getLocalizedName();
+            potionEffectName = LanguageUtils.getPotionEffectName(itemStack);
+            hasPotionEffect = ItemUtils.getPotionEffect(itemStack) != null;
+            isMusicDisc = itemStack.getType().isRecord();
+            musicTitle = LanguageUtils.getMusicDiscName(itemStack.getType());
+            isBannerPattern = ItemUtils.isBannerPattern(itemStack);
+            bannerPatternName = LanguageUtils.getBannerPatternName(itemStack.getType());
+            generation = LanguageUtils.getBookGenerationName(itemStack);
+            isExtendedPotion = ItemUtils.isExtendedPotion(itemStack);
+            isWrittenBook = itemStack.getType() == Material.WRITTEN_BOOK;
+            maxStack = itemStack.getMaxStackSize();
+            durability = itemStack.getDurability();
+            formattedBuyPrice = shop.plugin.getEconomy().format(shop.getBuyPrice());
+            formattedSellPrice = shop.plugin.getEconomy().format(shop.getSellPrice());
+        }
+    }
 }

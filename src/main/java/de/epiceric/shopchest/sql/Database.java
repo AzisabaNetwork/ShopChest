@@ -360,7 +360,7 @@ public abstract class Database {
                         callback.callSyncError(ex);
                     }
 
-                    plugin.getLogger().severe("Failed to remove shop from database");
+                    plugin.getLogger().log(java.util.logging.Level.SEVERE, "Failed to remove shop from database (#" + shop.getID() + ")", ex);
                     plugin.debug("Failed to remove shop from database (#" + shop.getID() + ")");
                     plugin.debug(ex);
                 }
@@ -685,7 +685,7 @@ public abstract class Database {
                         callback.callSyncError(ex);
                     }
 
-                    plugin.getLogger().severe("Failed to add shop to database");
+                    plugin.getLogger().log(java.util.logging.Level.SEVERE, "Failed to add shop to database (#" + shop.getID() + ")", ex);
                     plugin.debug("Failed to add shop to database (#" + shop.getID() + ")");
                     plugin.debug(ex);
                 }

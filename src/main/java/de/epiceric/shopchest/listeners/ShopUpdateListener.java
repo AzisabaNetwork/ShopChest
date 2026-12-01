@@ -69,6 +69,7 @@ public class ShopUpdateListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent e) {
         final Player p = e.getPlayer();
+        Shop.updateCachedVendorName(p);
         plugin.getShopUtils().resetPlayerLocation(p);
         new BukkitRunnable() {
             @Override
