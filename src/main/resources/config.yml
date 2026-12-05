@@ -40,6 +40,8 @@ enable-update-checker: true
 # Set whether buys and sells should be logged in the database.
 # Each entry includes the time, buyer/seller, vendor, shop location, item data,
 # amount, total price and transaction direction.
+# The log is required for transaction history ("/shop history") and for the
+# revenue message vendors get when they join.
 enable-economy-log: true
 
 # Write successful shop creation, removal, purchase and sale actions to the
