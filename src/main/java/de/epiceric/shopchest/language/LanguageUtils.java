@@ -2625,6 +2625,17 @@ public class LanguageUtils {
         messages.add(new LocalizedMessage(Message.COMMAND_DESC_LIMITS, langConfig.getString("message.commandDescription.limits", "&a/%COMMAND% limits - View shop limits.")));
         messages.add(new LocalizedMessage(Message.COMMAND_DESC_OPEN, langConfig.getString("message.commandDescription.open", "&a/%COMMAND% open - Open a shop.")));
         messages.add(new LocalizedMessage(Message.COMMAND_DESC_CONFIG, langConfig.getString("message.commandDescription.config", "&a/%COMMAND% config <set|add|remove> <property> <value> - Change configuration values.")));
+        messages.add(new LocalizedMessage(Message.COMMAND_DESC_HISTORY, langConfig.getString("message.commandDescription.history", "&a/%COMMAND% history [player] [page] - View the transaction history.")));
+        messages.add(new LocalizedMessage(Message.NO_PERMISSION_HISTORY, langConfig.getString("message.noPermission.history", "&cYou don't have permission to view the transaction history.")));
+        messages.add(new LocalizedMessage(Message.NO_PERMISSION_HISTORY_OTHERS, langConfig.getString("message.noPermission.history-others", "&cYou don't have permission to view other players' transaction history.")));
+        messages.add(new LocalizedMessage(Message.HISTORY_HEADER, langConfig.getString("message.history.header", "&6--- Transaction history of &e%PLAYER% &6(page %PAGE%/%PAGES%) ---")));
+        messages.add(new LocalizedMessage(Message.HISTORY_BOUGHT, langConfig.getString("message.history.bought", "&7%DATE% &f%PLAYER% &abought &6%AMOUNT% x %ITEMNAME%&a for &6%PRICE%&a from &f%VENDOR%")));
+        messages.add(new LocalizedMessage(Message.HISTORY_SOLD, langConfig.getString("message.history.sold", "&7%DATE% &f%PLAYER% &csold &6%AMOUNT% x %ITEMNAME%&c for &6%PRICE%&c to &f%VENDOR%")));
+        messages.add(new LocalizedMessage(Message.HISTORY_FOOTER, langConfig.getString("message.history.footer", "&6Use &e/%COMMAND% history %PLAYER% %PAGE% &6to see the next page.")));
+        messages.add(new LocalizedMessage(Message.HISTORY_EMPTY, langConfig.getString("message.history.empty", "&cNo transactions found.")));
+        messages.add(new LocalizedMessage(Message.HISTORY_DISABLED, langConfig.getString("message.history.disabled", "&cThe transaction history is disabled (enable-economy-log).")));
+        messages.add(new LocalizedMessage(Message.HISTORY_INVALID_PAGE, langConfig.getString("message.history.invalid-page", "&cPage %PAGE% does not exist (%PAGES% pages).")));
+        messages.add(new LocalizedMessage(Message.HISTORY_PLAYER_NOT_FOUND, langConfig.getString("message.history.player-not-found", "&cPlayer %PLAYER% was not found.")));
         messages.add(new LocalizedMessage(Message.CHANGED_CONFIG_SET, langConfig.getString("message.config.set", "&6Changed &a%PROPERTY% &6to &a%VALUE%&6.")));
         messages.add(new LocalizedMessage(Message.CHANGED_CONFIG_REMOVED, langConfig.getString("message.config.removed", "&6Removed &a%VALUE% &6from &a%PROPERTY%&6.")));
         messages.add(new LocalizedMessage(Message.CHANGED_CONFIG_ADDED, langConfig.getString("message.config.added", "&6Added &a%VALUE% &6to &a%PROPERTY%&6.")));

@@ -34,6 +34,8 @@ permissions:
       shopchest.update: true
       shopchest.limit.*: true
       shopchest.config: true
+      shopchest.history: true
+      shopchest.history.other: true
       shopchest.extend.other: true
       shopchest.extend.protected: true
       shopchest.external.bypass: true
@@ -106,4 +108,10 @@ permissions:
     description: Allows you to see and teleport to every shop in /findshop and to edit its material lists.
     children:
       shopchest.finder.use: true
+    default: op
+  shopchest.history:
+    description: Allows you to view your own transaction history.
+    default: true
+  shopchest.history.other:
+    description: Allows you to view other players' transaction history.
     default: op
